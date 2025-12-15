@@ -1,0 +1,84 @@
+import os
+from google import genai
+from google.genai import types
+
+# !!! ОЧЕНЬ ВАЖНО: Вставьте ваш API-ключ Gemini здесь !!!
+# Рекомендуется использовать переменную окружения, но для простоты:
+GEMINI_API_KEY = "ВАШ_КЛЮЧ_GEMINI" # <-- ЗАМЕНИТЕ ЭТУ СТРОКУ
+
+try:
+    # Инициализация клиента
+    client = genai.Client(api_key=GEMINI_API_KEY)
+except Exception as e:
+    # Если ключ неверный, клиент будет None, и бот выдаст ошибку
+    client = None
+    print(f"Ошибка инициализации Gemini: {e}")
+
+
+def check_and_correct_text_gemini(text_with_errors):
+    """
+    Исправляет текст, используя модель Gemini, с акцентом на естественность и правильность.
+    """
+    if not client:
+        return "⚠️ Ошибка: API-клиент Gemini не инициализирован. Проверьте ваш API-ключ."
+    
+    if not text_with_errors or not text_with_errors.strip():
+        return "⚠️ Введите текст для проверки."
+
+    # --- Создание ПРОМПТА (Фокусировка на коррекции и естественности) ---
+    prompt = f"""
+    Ты — профессиональный корректор английского языка. Твоя задача — исправить все ошибки (грамматические, орфографические, стилистические, контекстуальные) в тексте пользователя и предоставить самый правильный и естественный вариант.
+
+    Твоё единственное предназначение — ответить, используя строгий JSON-формат.
+    
+    Текст для проверки: "{text_with_errors}"
+    """
+    
+    try:
+        # Указываем модели, что хотим получить ответ в формате JSON
+        response = client.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema={
+                    "type": "object",
+                    "properties": {
+                        "original_text": {"type": "string", "description": "Исходный текст пользователя."},
+                        "corrected_text": {"type": "string", "description": "Самый правильный и естественный вариант текста."},
+                        "errors_description": {"type": "string", "description": "Краткое описание основных типов исправленных ошибок (грамматика, неестественный оборот, опечатки)."},
+                    },
+                    "required": ["original_text", "corrected_text", "errors_description"],
+                }
+            )
+        )
+        
+        import json
+        result = json.loads(response.text)
+        
+        # --- Формирование финального ответа ---
+        final_report = (
+            f"**🔎 Умный Анализ (Gemini)**\n"
+            f"---"
+            f"\n**📝 Оригинальный текст:** {result.get('original_text')}\n"
+            f"\n**✨ Полностью исправленный текст:**\n"
+            f"> {result.get('corrected_text')}\n"
+            f"\n**💡 Что исправлено:** {result.get('errors_description')}"
+        )
+        
+        return final_report
+        
+    except Exception as e:
+        return f"🚨 Ошибка: Не удалось получить ответ от Gemini или декодировать JSON. {e}"
+
+# --- ПРИМЕР ИСПОЛЬЗОВАНИЯ ---
+# Проверяем вашу проблемную фразу (должен исправить на "What is your name")
+user_input_1 = "who is your name" 
+# Проверяем сложную грамматику
+user_input_2 = "If I was you, I would done that already." 
+
+print("--- Запуск 'очень правильной' проверки ---")
+print(check_and_correct_text_gemini(user_input_1))
+
+print("\n--- Проверка сложной грамматики ---")
+print(check_and_correct_text_gemini(user_input_2))
